@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tokens achetés · wallets suivis</title>
+    <style>
+      :root {
+        --bg: #0b0e13;
+        --card: #151a23;
+        --card2: #1b2230;
+        --line: #232b3a;
+        --txt: #e6ebf2;
+        --mut: #8a96a8;
+        --green: #27d17f;
+        --red: #ff5c72;
+        --acc: #4b8bff;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0; background: var(--bg); color: var(--txt);
+        font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex; flex-direction: column; overflow: hidden;
+      }
+      header {
+        display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+        padding: 12px 18px; background: #0b0e13; border-bottom: 1px solid var(--line); flex: 0 0 auto;
+      }
+      h1 { font-size: 16px; margin: 0; letter-spacing: .3px; }
+      h1 span { color: var(--acc); }
+      .controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+      button {
+        background: var(--card2); color: var(--txt); border: 1px solid var(--line);
+        border-radius: 8px; padding: 7px 11px; font-size: 13px; cursor: pointer;
+      }
+      button:hover { border-color: var(--acc); }
+      .meta { color: var(--mut); font-size: 12px; }
+      .counters { display: flex; gap: 8px; flex-wrap: wrap; }
+      .cnt {
+        display: flex; align-items: center; gap: 8px; background: var(--card2);
+        border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px;
+      }
+      .cnt b { font-size: 13px; font-variant-numeric: tabular-nums; }
+      .cnt .lbl { color: var(--mut); }
+      .cnt .pill, .pill { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
+      .cnt .pill.on, .pill.on { background: var(--green); }
+
+      main { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; }
+
+      /* ---- Colonne gauche : tokens ---- */
+      #left {
+        flex: 0 0 420px; min-width: 300px; display: flex; flex-direction: column;
+        background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      }
+      .panehead {
+        padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card2);
+        font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--mut);
+        display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+      }
+      .panehead b { color: var(--txt); font-size: 13px; text-transform: none; letter-spacing: 0; }
+      #out { overflow-y: auto; flex: 1; }
+      .titem {
+        display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+        border-bottom: 1px solid #1a2130; cursor: pointer; transition: background .1s;
+      }
+      .titem:hover { background: var(--card2); }
+      .titem.selected { background: #16212f; box-shadow: inset 3px 0 0 var(--acc); }
+      .ava { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; background: var(--card2); flex: 0 0 auto; }
+      .tinfo { min-width: 0; flex: 1; }
+      .sym { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+      .nm { color: var(--mut); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .metrics { text-align: right; display: flex; flex-direction: column; gap: 1px; font-size: 12px; flex: 0 0 auto; }
+      .metrics .mc { font-weight: 600; font-variant-numeric: tabular-nums; }
+      .metrics .sub { color: var(--mut); font-size: 11px; }
+      .up { color: var(--green); }
+      .down { color: var(--red); }
+      .badge {
+        font-size: 9px; text-transform: uppercase; letter-spacing: .3px;
+        padding: 2px 6px; border-radius: 20px; border: 1px solid var(--line); color: var(--mut); font-weight: 600;
+      }
+      .badge.new { color: var(--green); border-color: #185b3c; background: #0c2318; }
+      .badge.boost { color: #ffce54; border-color: #574a1f; background: #231d08; }
+      .wtag { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 5px; background: var(--card2); color: var(--mut); border: 1px solid var(--line); }
+      .wtag.w1 { background: #13233f; color: #7fb0ff; border-color: #2a4a7a; }
+      .wtag.w2 { background: #2a1a33; color: #d08bff; border-color: #4a2a66; }
+      .dexlink { color: var(--acc); text-decoration: none; font-size: 12px; }
+      .dexlink:hover { text-decoration: underline; }
+
+      /* ---- Colonne droite : tous les trades ---- */
+      #right {
+        flex: 1; min-width: 0; display: flex; flex-direction: column;
+        background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      }
+      .rhead { display: flex; align-items: center; gap: 12px; }
+      .rhead h2 { margin: 0; font-size: 15px; }
+      .rhead .mint { color: var(--mut); font-size: 12px; font-family: monospace; }
+      .rhead .live { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--mut); }
+      #pClear { padding: 4px 8px; font-size: 12px; }
+      .thead, .trow {
+        display: grid; grid-template-columns: 78px 92px 58px 1fr 104px 1fr 96px;
+        gap: 10px; align-items: center; padding: 8px 14px; font-size: 13px;
+      }
+      .trow .tk { font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+      .trow .tk:hover { color: var(--acc); }
+      .thead {
+        color: var(--mut); font-size: 10px; text-transform: uppercase; letter-spacing: .4px;
+        border-bottom: 1px solid var(--line); background: var(--card2); flex: 0 0 auto;
+      }
+      #pBody { overflow-y: auto; flex: 1; }
+      .trow { border-bottom: 1px solid #1a2130; }
+      .trow:hover { background: var(--card2); }
+      .trow.flash { animation: flash .6s; }
+      @keyframes flash { from { background: #1d3a2a; } to { background: transparent; } }
+      .side { font-weight: 700; font-size: 11px; text-transform: uppercase; text-align: center; border-radius: 6px; padding: 2px 0; }
+      .side.buy { color: var(--green); background: #0c2318; border: 1px solid #185b3c; }
+      .side.sell { color: var(--red); background: #2a0f14; border: 1px solid #5b1826; }
+      .mono { font-family: monospace; }
+      .trow a { color: var(--acc); text-decoration: none; }
+      .trow a:hover { text-decoration: underline; }
+      .tnum { text-align: right; font-variant-numeric: tabular-nums; }
+      .waiting, .empty, .err { color: var(--mut); padding: 34px; text-align: center; }
+      .err { color: var(--red); }
+
+      @media (max-width: 720px) {
+        main { flex-direction: column; }
+        #left { flex: 0 0 42%; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>👛 Wallets suivis <span>→ trades live</span></h1>
+      <div class="counters" id="counters"></div>
+      <div class="controls">
+        <label class="meta"><input type="checkbox" id="auto" checked /> Auto 30s</label>
+        <button id="refresh">Rafraîchir</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="left">
+        <div class="panehead" id="leftHead"><b>Tokens</b> <span class="meta">reçus par les wallets</span></div>
+        <div id="out"><div class="empty">Chargement…</div></div>
+      </section>
+
+      <section id="right">
+        <div class="panehead rhead">
+          <h2 id="pSym">Tous les tokens</h2>
+          <span class="mint" id="pMint"></span>
+          <button id="pClear" style="display:none">✕ tout afficher</button>
+          <span class="live"><span class="pill" id="pPill"></span><b id="pCount">0</b> trades</span>
+        </div>
+        <div class="thead">
+          <div>Heure</div><div>Token</div><div>Sens</div><div>Trader</div><div class="tnum">SOL</div><div class="tnum">Quantité</div><div>DEX</div>
+        </div>
+        <div id="pBody"><div class="waiting">En attente de trades live… <span class="meta">(scan de tous les tokens)</span></div></div>
+      </section>
+    </main>
+
+    <script>
+      const out = document.getElementById("out");
+      const counters = document.getElementById("counters");
+      const leftHead = document.getElementById("leftHead");
+      const autoBox = document.getElementById("auto");
+      const pBody = document.getElementById("pBody");
+      const pSym = document.getElementById("pSym");
+      const pMint = document.getElementById("pMint");
+      const pCount = document.getElementById("pCount");
+      const pPill = document.getElementById("pPill");
+      const pClear = document.getElementById("pClear");
+      let timer = null, es = null, pN = 0, filterMint = null;
+      const allBuf = []; // tous les trades reçus (plus récent en premier, cap 400)
+      const symByMint = new Map(); // mint -> symbole (résolu via /api/tokens)
+      const symOf = (t) => symByMint.get(t.mint) || t.symbol || (t.mint || "").slice(0, 6);
+
+      const esc = (s) => (s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const fmtUsd = (n) => {
+        if (n == null || isNaN(n)) return "—";
+        if (n >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
+        if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+        if (n >= 1e3) return "$" + (n / 1e3).toFixed(1) + "K";
+        if (n >= 1) return "$" + n.toFixed(2);
+        return "$" + n.toPrecision(3);
+      };
+      const fmtNum = (n) => {
+        n = Number(n) || 0;
+        if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+        if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+        if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+        return n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+      };
+      const fmtAge = (ts) => {
+        if (!ts) return "—";
+        const s = (Date.now() - ts) / 1000;
+        if (s < 3600) return Math.round(s / 60) + "m";
+        if (s < 86400) return Math.round(s / 3600) + "h";
+        return Math.round(s / 86400) + "j";
+      };
+      const hhmmss = (ts) => new Date(ts).toLocaleTimeString("fr-FR");
+
+      // ---------- Colonne gauche : tokens ----------
+      function tokenItem(t) {
+        const chg = t.priceChange24h;
+        const chgCls = chg > 0 ? "up" : chg < 0 ? "down" : "";
+        const chgTxt = chg == null ? "" : (chg > 0 ? "+" : "") + chg.toFixed(1) + "%";
+        const isFresh = t.boughtAt && Date.now() - t.boughtAt < 60 * 60 * 1000;
+        const w = (t.walletLabel || "").toLowerCase();
+        const sel = t.mint === filterMint ? " selected" : "";
+        return `
+          <div class="titem${sel}" data-mint="${esc(t.mint)}" data-sym="${esc(t.symbol || t.mint.slice(0, 6))}">
+            <img class="ava" src="${esc(t.image)}" onerror="this.style.visibility='hidden'" alt="" />
+            <div class="tinfo">
+              <div class="sym">
+                ${esc(t.symbol || t.mint.slice(0, 6))}
+                <span class="wtag ${w}" title="${esc(t.wallet || "")}">${esc(t.walletLabel || "?")}</span>
+                ${isFresh ? '<span class="badge new">Récent</span>' : ""}
+                <a class="dexlink" href="${esc(t.url)}" target="_blank" rel="noopener" title="DexScreener">↗</a>
+              </div>
+              <div class="nm">${esc(t.name || t.dexId || t.mint.slice(0, 12))}</div>
+            </div>
+            <div class="metrics">
+              <div class="mc">${fmtUsd(t.marketCap)}</div>
+              <div class="sub">${fmtAge(t.boughtAt)} · <span class="${chgCls}">${chgTxt || "—"}</span></div>
+            </div>
+          </div>`;
+      }
+
+      function renderCounters(s) {
+        if (!s) { counters.innerHTML = ""; return; }
+        counters.innerHTML = `
+          <div class="cnt"><span class="pill ${s.pumpConnected ? "on" : ""}"></span><span class="lbl">Achats wallets</span> <b>${s.pumpEvents.toLocaleString("fr-FR")}</b></div>
+          <div class="cnt"><span class="pill ${s.pumpConnected ? "on" : ""}"></span><span class="lbl">Trades</span> <b>${(s.tokenTrades || 0).toLocaleString("fr-FR")}</b> <span class="lbl">· ${(s.tokenSubs || 0)} tokens</span></div>
+          <div class="cnt"><span class="lbl">DexScreener</span> <b>${s.dexRequests.toLocaleString("fr-FR")}</b></div>`;
+      }
+
+      async function load() {
+        try {
+          const r = await fetch(`/api/tokens?limit=100`);
+          const data = await r.json();
+          if (data.error) throw new Error(data.error);
+          if (!data.tokens.length) {
+            out.innerHTML = '<div class="empty">Aucun achat capté.<br>En attente qu\'un wallet achète…</div>';
+          } else {
+            for (const t of data.tokens) if (t.symbol) symByMint.set(t.mint, t.symbol);
+            out.innerHTML = data.tokens.map(tokenItem).join("");
+          }
+          renderCounters(data.stats);
+          leftHead.innerHTML = `<b>Tokens</b> <span class="meta">${data.total} reçus par les wallets</span>`;
+        } catch (e) {
+          out.innerHTML = `<div class="err">Erreur : ${esc(String(e.message || e))}</div>`;
+        }
+      }
+
+      function schedule() {
+        clearInterval(timer);
+        if (autoBox.checked) timer = setInterval(load, 30000);
+      }
+
+      // ---------- Colonne droite : flux GLOBAL de tous les tokens (SSE) ----------
+      function tradeRow(t) {
+        const tr = t.trader || "";
+        return `<div class="trow flash">
+          <div class="mono">${hhmmss(t.ts)}</div>
+          <div class="tk" data-mint="${esc(t.mint)}" data-sym="${esc(symOf(t))}" title="Filtrer sur ce token">${esc(symOf(t))}</div>
+          <div><span class="side ${t.side}">${t.side === "buy" ? "Achat" : "Vente"}</span></div>
+          <div><a class="mono" href="https://solscan.io/account/${esc(tr)}" target="_blank" rel="noopener">${esc(tr.slice(0, 4))}…${esc(tr.slice(-4))}</a></div>
+          <div class="tnum">${t.solAmount ? t.solAmount.toFixed(3) + " SOL" : "—"}</div>
+          <div class="tnum">${fmtNum(t.tokenAmount)}</div>
+          <div class="nm">${esc(t.source || "")}</div>
+        </div>`;
+      }
+
+      const matches = (t) => !filterMint || t.mint === filterMint;
+
+      function renderFeed() {
+        const rows = allBuf.filter(matches).slice(0, 200);
+        pBody.innerHTML = rows.length
+          ? rows.map(tradeRow).join("")
+          : '<div class="waiting">Aucun trade pour ce filtre pour l\'instant…</div>';
+      }
+
+      function setFilter(mint, sym) {
+        filterMint = mint || null;
+        document.querySelectorAll(".titem").forEach((el) => el.classList.toggle("selected", el.dataset.mint === filterMint));
+        if (filterMint) {
+          pSym.textContent = sym || "Token";
+          pMint.textContent = filterMint.slice(0, 4) + "…" + filterMint.slice(-4);
+          pClear.style.display = "";
+        } else {
+          pSym.textContent = "Tous les tokens";
+          pMint.textContent = "";
+          pClear.style.display = "none";
+        }
+        renderFeed();
+      }
+
+      function connectAll() {
+        pPill.className = "pill";
+        es = new EventSource("/api/trades/all");
+        es.onopen = () => { pPill.className = "pill on"; };
+        es.onmessage = (ev) => {
+          let t; try { t = JSON.parse(ev.data); } catch { return; }
+          allBuf.unshift(t);
+          if (allBuf.length > 400) allBuf.length = 400;
+          pN++; pCount.textContent = pN.toLocaleString("fr-FR");
+          if (matches(t)) {
+            if (pBody.querySelector(".waiting")) pBody.innerHTML = "";
+            pBody.insertAdjacentHTML("afterbegin", tradeRow(t));
+            while (pBody.children.length > 200) pBody.lastChild.remove();
+          }
+        };
+        es.onerror = () => { pPill.className = "pill"; };
+      }
+
+      // clic sur un token (colonne gauche) OU sur le symbole d'un trade → filtre
+      out.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;             // laisser le lien DexScreener agir
+        const el = e.target.closest(".titem");
+        if (!el || !el.dataset.mint) return;
+        setFilter(el.dataset.mint, el.dataset.sym);
+      });
+      pBody.addEventListener("click", (e) => {
+        const tk = e.target.closest(".tk");
+        if (tk && tk.dataset.mint) setFilter(tk.dataset.mint, tk.dataset.sym);
+      });
+      pClear.onclick = () => setFilter(null);
+
+      document.getElementById("refresh").onclick = load;
+      autoBox.onchange = schedule;
+      load();
+      schedule();
+      connectAll();
+    </script>
+  </body>
+</html>

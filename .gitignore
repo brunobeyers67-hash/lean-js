@@ -1,0 +1,13 @@
+# Secrets & config locale — NE JAMAIS pousser
+.env
+
+# Données runtime (base SQLite, logs, état) — propre à chaque environnement
+data/
+*.log
+
+# Dépendances
+node_modules/
+
+# Outils / OS
+.claude/
+.DS_Store

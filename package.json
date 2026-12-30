@@ -1,0 +1,13 @@
+{
+  "name": "dexscreener-new-tokens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Suivi wallets + scan trades PumpPortal, base SQLite des trades pour étude de stratégie",
+  "scripts": {
+    "start": "node --experimental-sqlite server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}
