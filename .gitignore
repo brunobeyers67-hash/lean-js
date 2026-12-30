@@ -8,6 +8,9 @@ data/
 # Dépendances
 node_modules/
 
+# Override local Claude Code (propre à chaque machine, ex. VPS)
+CLAUDE.local.md
+
 # Outils / OS
 .claude/
 .DS_Store
