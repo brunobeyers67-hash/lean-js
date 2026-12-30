@@ -35,6 +35,11 @@
         border-radius: 8px; padding: 7px 11px; font-size: 13px; cursor: pointer;
       }
       button:hover { border-color: var(--acc); }
+      .dlbtn {
+        background: var(--card2); color: var(--txt); border: 1px solid var(--line);
+        border-radius: 8px; padding: 7px 11px; font-size: 13px; text-decoration: none;
+      }
+      .dlbtn:hover { border-color: var(--acc); }
       .meta { color: var(--mut); font-size: 12px; }
       .counters { display: flex; gap: 8px; flex-wrap: wrap; }
       .cnt {
@@ -134,6 +139,8 @@
       <div class="counters" id="counters"></div>
       <div class="controls">
         <label class="meta"><input type="checkbox" id="auto" checked /> Auto 30s</label>
+        <a class="dlbtn" href="/api/export/trades.csv" download>⬇ Trades CSV</a>
+        <a class="dlbtn" href="/api/export/tokens.csv" download>⬇ Tokens CSV</a>
         <button id="refresh">Rafraîchir</button>
       </div>
     </header>

@@ -586,6 +586,35 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/export/trades.csv" || url.pathname === "/api/export/tokens.csv") {
+    if (!db) { res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }); res.end("Base indisponible (lance avec --experimental-sqlite)"); return; }
+    const isTok = url.pathname.endsWith("tokens.csv");
+    const table = isTok ? "tokens" : "trades";
+    const cols = isTok
+      ? ["mint", "symbol", "name", "first_seen", "tracked_wallet", "wallet_label", "tracked_buy_ts", "tracked_buy_mcap_sol"]
+      : ["signature", "ts", "mint", "symbol", "side", "trader", "is_tracked", "sol_amount", "token_amount", "price_sol", "market_cap_sol", "pool"];
+    const order = isTok ? "first_seen" : "ts";
+    const csvEsc = (v) => {
+      if (v === null || v === undefined) return "";
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    res.writeHead(200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${table}_${new Date().toISOString().slice(0, 10)}.csv"`,
+    });
+    res.write(cols.join(",") + "\n");
+    try {
+      const stmt = db.prepare(`SELECT ${cols.join(",")} FROM ${table} ORDER BY ${order} ASC`);
+      const rows = typeof stmt.iterate === "function" ? stmt.iterate() : stmt.all();
+      for (const row of rows) res.write(cols.map((c) => csvEsc(row[c])).join(",") + "\n");
+    } catch (e) {
+      res.write(`# erreur export: ${e.message}\n`);
+    }
+    res.end();
+    return;
+  }
+
   let file = url.pathname === "/" ? "/index.html" : url.pathname;
   try {
     const content = await readFile(join(__dirname, "public", file));
