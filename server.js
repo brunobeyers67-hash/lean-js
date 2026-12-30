@@ -249,8 +249,89 @@ function pushTokenTrade(d) {
   if (allTrades.length > 400) allTrades.length = 400;
   stats.tokenTrades++;
   logTrade(trade);
+  strategiesOnTrade(trade);
   const line = `data: ${JSON.stringify(trade)}\n\n`;
   for (const res of allClients) { try { res.write(line); } catch {} }
+}
+
+// ------------------------------------------------------------------
+// Moteur de paper-trading : 10 stratégies simulées en direct sur le flux
+//   (inspirées de l'analyse : bandes de mcap, TP/SL, trailing, momentum, wallets)
+//   mc = market_cap_sol sert de proxy de prix. Frais A/R = FEE.
+// ------------------------------------------------------------------
+const FEE = 0.08;
+const pressure = new Map();   // mint -> [{ts,side}] (10s) pour le momentum
+const walletsOf = new Map();  // mint -> Set(W1/W2) ayant acheté
+
+const strategies = [
+  { id: 1, name: "MC 150-450 · TP25/trail20/30m", exit: { tp: 1.25, sl: 0.5, trail: 0.20, maxMs: 1800000 },
+    entry: (t) => t.isTracked && t.side === "buy" && t.mc >= 150 && t.mc <= 450 },
+  { id: 2, name: "W1 · TP25/trail20/30m", exit: { tp: 1.25, sl: 0.5, trail: 0.20, maxMs: 1800000 },
+    entry: (t) => t.isTracked && t.side === "buy" && t.wallet === "W1" },
+  { id: 3, name: "MC>450 · +10/-10/5m", exit: { tp: 1.10, sl: 0.90, maxMs: 300000 },
+    entry: (t) => t.isTracked && t.side === "buy" && t.mc > 450 },
+  { id: 4, name: "Dip -10% · +10/-10/5m", entryAdj: 0.90, exit: { tp: 1.10, sl: 0.90, maxMs: 300000 },
+    entry: (t) => t.isTracked && t.side === "buy" },
+  { id: 5, name: "Momentum 10s · +10/-10/5m", exit: { tp: 1.10, sl: 0.90, maxMs: 300000 },
+    entry: (t, ctx) => ctx.netBuys >= 5 },
+  { id: 6, name: "W1&W2 même token · +10/-10/5m", exit: { tp: 1.10, sl: 0.90, maxMs: 300000 },
+    entry: (t) => t.isTracked && t.side === "buy" && (walletsOf.get(t.mint)?.size >= 2) },
+  { id: 7, name: "Trailing 15% · 60m", exit: { sl: 0.5, trail: 0.15, maxMs: 3600000 },
+    entry: (t) => t.isTracked && t.side === "buy" },
+  { id: 8, name: "Scalp +8/-8 · 2m", exit: { tp: 1.08, sl: 0.92, maxMs: 120000 },
+    entry: (t) => t.isTracked && t.side === "buy" },
+  { id: 9, name: "Runner MC<150 · TP2x/trail30/60m", exit: { tp: 2.0, sl: 0.5, trail: 0.30, maxMs: 3600000 },
+    entry: (t) => t.isTracked && t.side === "buy" && t.mc > 0 && t.mc < 150 },
+  { id: 10, name: "Trail 10% · SL15 · 30m", exit: { sl: 0.85, trail: 0.10, maxMs: 1800000 },
+    entry: (t) => t.isTracked && t.side === "buy" },
+];
+for (const s of strategies) s._ = { open: new Map(), entered: new Set(), n: 0, wins: 0, sum: 0, last: null };
+
+function stratExit(strat, pos, t) {
+  const r = t.mc / pos.entryMc;
+  const p = strat.exit;
+  if (p.tp && r >= p.tp) return p.tp;
+  if (p.sl && r <= p.sl) return r;
+  if (p.trail != null && t.mc <= pos.peak * (1 - p.trail)) return r;
+  if (p.maxMs && t.ts - pos.entryTs >= p.maxMs) return r;
+  return null;
+}
+function stratClose(strat, exitMult) {
+  const realized = exitMult * (1 - FEE) - 1;
+  const st = strat._;
+  st.n++; st.sum += realized; if (realized > 0) st.wins++;
+  st.last = realized;
+}
+
+function strategiesOnTrade(trade) {
+  if (!trade.mint) return;
+  const t = {
+    mint: trade.mint, mc: trade.marketCapSol || 0, ts: trade.ts,
+    side: trade.side, isTracked: trade.isTracked,
+    wallet: WALLET_LABEL.get(trade.trader) || "",
+  };
+  // momentum (buys nets sur 10s)
+  let rec = pressure.get(t.mint); if (!rec) { rec = []; pressure.set(t.mint, rec); }
+  rec.push({ ts: t.ts, side: t.side });
+  while (rec.length && t.ts - rec[0].ts > 10000) rec.shift();
+  const netBuys = rec.reduce((a, x) => a + (x.side === "buy" ? 1 : -1), 0);
+  // wallets ayant acheté ce token
+  if (t.isTracked && t.side === "buy" && t.wallet) {
+    let s = walletsOf.get(t.mint); if (!s) { s = new Set(); walletsOf.set(t.mint, s); } s.add(t.wallet);
+  }
+  const ctx = { netBuys };
+  for (const strat of strategies) {
+    const st = strat._;
+    const pos = st.open.get(t.mint);
+    if (pos) {
+      if (t.mc > pos.peak) pos.peak = t.mc;
+      const ex = stratExit(strat, pos, t);
+      if (ex !== null) { stratClose(strat, ex); st.open.delete(t.mint); }
+    } else if (t.mc > 0 && !st.entered.has(t.mint) && strat.entry(t, ctx)) {
+      st.open.set(t.mint, { entryMc: (strat.entryAdj ? t.mc * strat.entryAdj : t.mc), entryTs: t.ts, peak: t.mc });
+      st.entered.add(t.mint);
+    }
+  }
 }
 
 // ------------------------------------------------------------------
@@ -569,6 +650,21 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(502, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: String(e.message || e) }));
     }
+    return;
+  }
+
+  if (url.pathname === "/api/strategies") {
+    const out = strategies.map((s) => {
+      const st = s._;
+      return {
+        id: s.id, name: s.name, trades: st.n, open: st.open.size,
+        winrate: st.n ? Math.round(100 * st.wins / st.n) : 0,
+        avgPct: st.n ? +(100 * st.sum / st.n).toFixed(1) : 0,
+        cumPct: +(100 * st.sum).toFixed(0),
+      };
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ updatedAt: Date.now(), fee: FEE, scanEnabled, strategies: out }));
     return;
   }
 
