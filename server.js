@@ -45,6 +45,7 @@ const stats = {
   logging: /^(1|true|on|yes)$/i.test(process.env.RECORD || ""), // enregistrement DB : ON seulement si RECORD=1 (VPS), OFF en local
   logged: 0,           // nb de trades écrits sur disque
   scanEnabled: false,  // scan des trades tokens (subscribeTokenTrade) — OFF par défaut
+  webEnabled: true,    // page web accessible (coupable via Telegram)
   startedAt: Date.now(),
 };
 
@@ -118,6 +119,13 @@ function addBuy(d) {
 let ws = null;               // socket PumpPortal "courante"
 let reconnectDelay = 1000;
 let scanEnabled = false;     // scan des trades tokens (subscribeTokenTrade) — OFF par défaut
+let webEnabled = true;       // page web + endpoints accessibles (coupés via Telegram)
+
+function setWeb(on) {
+  webEnabled = on;
+  stats.webEnabled = on;
+  console.log(on ? "🌐 Site web activé" : "🔒 Site web désactivé");
+}
 
 // Active le scan : abonne PumpPortal aux trades de tous les tokens suivis.
 function enableScan() {
@@ -383,6 +391,7 @@ function tgStatus() {
     "<b>📊 Statut du bot</b>",
     `PumpPortal : ${stats.pumpConnected ? "🟢 connecté" : "🔴 déconnecté"}`,
     `Scan tokens : ${scanEnabled ? "🟢 ON" : "⚪ OFF"}`,
+    `Site web : ${webEnabled ? "🟢 ON" : "🔒 OFF"}`,
     `Tokens suivis : <b>${stats.tokenSubs}</b>`,
     `Trades reçus : <b>${stats.tokenTrades}</b>`,
     `Achats wallets : <b>${stats.pumpEvents}</b>`,
@@ -398,6 +407,7 @@ function tgKeyboard() {
   return {
     inline_keyboard: [
       [{ text: scanEnabled ? "⏸️ Arrêter le scan" : "▶️ Démarrer le scan", callback_data: "toggle_pump" }],
+      [{ text: webEnabled ? "🔒 Couper le site" : "🌐 Activer le site", callback_data: "toggle_web" }],
       [{ text: `📝 Log : ${stats.logging ? "ON ✅" : "OFF ⚪"}`, callback_data: "toggle_log" },
        { text: `🔔 Alertes : ${alertsEnabled ? "ON ✅" : "OFF ⚪"}`, callback_data: "toggle_alerts" }],
       [{ text: "🔄 Actualiser", callback_data: "status" }],
@@ -418,6 +428,8 @@ async function tgCallback(cq) {
   if (data === "toggle_pump") {
     if (scanEnabled) { disableScan(); note = "⏸️ Scan arrêté"; }
     else { enableScan(); note = "▶️ Scan démarré"; }
+  } else if (data === "toggle_web") {
+    setWeb(!webEnabled); note = webEnabled ? "🌐 Site activé" : "🔒 Site coupé";
   } else if (data === "toggle_log") {
     stats.logging = !stats.logging; note = "Journalisation " + (stats.logging ? "ON" : "OFF");
   } else if (data === "toggle_alerts") {
@@ -533,6 +545,12 @@ const MIME = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+
+  if (!webEnabled) {                 // site coupé via Telegram → rien n'est exposé
+    res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Service temporairement indisponible.");
+    return;
+  }
 
   if (url.pathname === "/api/tokens") {
     try {
